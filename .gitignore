@@ -2,3 +2,9 @@
 __pycache__/
 *.pyc
 *.pyo
+build/
+dist/
+*.spec
+*.zip
+*.txt
+pyinstaller_hooks/

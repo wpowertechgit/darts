@@ -2,10 +2,25 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import subprocess
 import sys
-import tkinter as tk
+from contextlib import suppress
 from pathlib import Path
+
+_BOOT_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+_TCL_DIR = _BOOT_ROOT / "_tcl_data"
+_TK_DIR = _BOOT_ROOT / "_tk_data"
+if not _TCL_DIR.exists():
+    _TCL_DIR = _BOOT_ROOT / "tcl8.6"
+if not _TK_DIR.exists():
+    _TK_DIR = _BOOT_ROOT / "tk8.6"
+if _TCL_DIR.exists():
+    os.environ.setdefault("TCL_LIBRARY", str(_TCL_DIR))
+if _TK_DIR.exists():
+    os.environ.setdefault("TK_LIBRARY", str(_TK_DIR))
+
+import tkinter as tk
 from tkinter import messagebox, ttk
 
 
@@ -209,26 +224,31 @@ class DartsApp:
         if self.engine is None:
             return
 
+        process = self.engine
+        self.engine = None
+
         try:
-            if self.engine.stdin:
-                self.engine.stdin.write("QUIT\n")
-                self.engine.stdin.flush()
+            if process.stdin:
+                process.stdin.write("QUIT\n")
+                process.stdin.flush()
         except OSError:
             pass
 
-        self.engine.terminate()
+        with suppress(ProcessLookupError, OSError):
+            process.terminate()
+
         try:
-            self.engine.wait(timeout=1)
+            process.wait(timeout=1)
         except subprocess.TimeoutExpired:
-            self.engine.kill()
-            self.engine.wait(timeout=1)
-        if self.engine.stdin:
-            self.engine.stdin.close()
-        if self.engine.stdout:
-            self.engine.stdout.close()
-        if self.engine.stderr:
-            self.engine.stderr.close()
-        self.engine = None
+            with suppress(ProcessLookupError, OSError):
+                process.kill()
+            with suppress(subprocess.TimeoutExpired, OSError):
+                process.wait(timeout=1)
+
+        for stream in (process.stdin, process.stdout, process.stderr):
+            if stream is not None:
+                with suppress(OSError, ValueError):
+                    stream.close()
 
     def send_command(self, command: str) -> dict:
         if self.engine is None or self.engine.stdin is None or self.engine.stdout is None:
